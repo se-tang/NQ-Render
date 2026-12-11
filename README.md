@@ -1,11 +1,11 @@
 <div align="center">
 
-# ⚡ nq-render
+# ⚡ NQ-Render
 
 **NodeQuality 原始数据本地渲染 · 高清出图 · 一键上传图床生成 Markdown**
 
-[![Release](https://img.shields.io/github/v/release/se-tang/nq-render?style=flat-square&color=4ab118&label=Release)](https://github.com/se-tang/nq-render/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Windows-0078d6?style=flat-square)](https://github.com/se-tang/nq-render/releases/latest)
+[![Release](https://img.shields.io/github/v/release/se-tang/NQ-Render?style=flat-square&color=4ab118&label=Release)](https://github.com/se-tang/NQ-Render/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0078d6?style=flat-square)](https://github.com/se-tang/NQ-Render/releases/latest)
 [![ImgBed](https://img.shields.io/badge/ImgBed-CloudFlare--ImgBed%20%7C%20NodeImage-f38020?style=flat-square)](https://github.com/MarSeventh/CloudFlare-ImgBed)
 
 </div>
@@ -24,7 +24,7 @@
 
 ## 🚀 快速开始
 
-1. 前往右侧 **[📦 Releases 发行版](https://github.com/se-tang/nq-render/releases/latest)** 下载 `NodeQuality-Report-win64.exe`，双击直接运行（免安装）。
+1. 前往右侧 **[📦 Releases 发行版](https://github.com/se-tang/NQ-Render/releases/latest)** 下载 `NodeQuality-Report-win64.exe`，双击直接运行（免安装）。
 2. 如需自动上传图床，点击软件内 **「⚙ 图床与格式设置」**，可新增并保存多个图床方案（[CloudFlare-ImgBed](https://github.com/MarSeventh/CloudFlare-ImgBed) 或 [NodeImage](https://www.nodeimage.com/)），测试连接后选择默认导出格式并保存。
 3. 粘贴 NodeQuality 测试链接 → 点击 **「▶ 生成并打开报告」** → 选择 **「下载图片」** 或 **「☁ 上传图床并复制 Markdown」** 即可发布！
 
