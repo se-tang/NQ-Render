@@ -171,9 +171,10 @@ def merged_lines(log_text):
     return merged, warns
 
 
-def build_component(logs, token):
+def build_component(logs, token, report_url=None):
     """logs: [(file_id, label, raw_text)]（缺段直接不传）→ (component_html, warns, max_width)。
-    双栈 v4/v6 自动合并为同一面板，最终最多产出 4 个 Tab / 4 张图。"""
+    双栈 v4/v6 自动合并为同一面板，最终最多产出 4 个 Tab / 4 张图。
+    report_url: 为 None 时使用官方链接；为空字符串时隐藏链接；否则使用传入链接。"""
     group = f"nq{token[:8]}"
     classer = make_classer()
     radios, tabs, panels = [], [], []
@@ -187,10 +188,16 @@ def build_component(logs, token):
         radios.append(f'<input type="radio" class="nq-radio" name="{group}" id="{rid}"' + (" checked" if k == 0 else "") + ">")
         tabs.append(f'<label class="nq-tab" for="{rid}">{label}</label>')
         panels.append(f'<pre class="nq-panel">{html}</pre>')
+    if report_url is None:
+        link_url = f"https://nodequality.com/r/{token}"
+    else:
+        link_url = report_url
+    link_html = (f'<a class="nq-link" href="{link_url}" target="_blank" rel="noreferrer">⚡ NodeQuality 原始报告</a>'
+                 if link_url else '')
     comp = (f'<div class="nodequality">{"".join(radios)}'
             f'<div class="nq-tabs" role="tablist">{"".join(tabs)}</div>'
             f'<div class="nq-panels">{"".join(panels)}</div>'
-            f'<a class="nq-link" href="https://nodequality.com/r/{token}" target="_blank" rel="noreferrer">⚡ NodeQuality 原始报告</a>'
+            f'{link_html}'
             '</div>')
     return comp, sorted(warns), maxw
 
