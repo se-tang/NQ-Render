@@ -722,7 +722,7 @@ class NQApp:
         self._entry.focus_set()
 
         tk.Label(
-            card_in, text="支持 https://nq.wunian.de/r/xxxx、https://nodequality.com/r/xxxx 或本地 .zip 路径。",
+            card_in, text="支持官方链接、兼容的自建后端链接（/r/xxxx）、.zip 直链或本地 .zip 路径。",
             font=FONT_SUB, bg=BG_CARD, fg=FG_MUTED, anchor="w"
         ).pack(fill="x", pady=(7, 12))
 

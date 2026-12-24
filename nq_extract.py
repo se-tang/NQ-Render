@@ -39,8 +39,8 @@ def _curl(url, headers=None):
 
 
 def fetch_record(token, api_base=BASE):
-    """拉取记录 JSON（含动态签名），支持官方或同协议自建后端。"""
-    base = api_base.rstrip("/")
+    """拉取记录 JSON（含动态签名，兼容官方 api.nodequality.com 与任意兼容的自建后端）。"""
+    base = (api_base or BASE).rstrip("/")
     info = json.loads(_curl(f"{base}/api/v1/ipinfo"))
     ip, ts = str(info["ip"]), str(info["ts"])
     url = f"{base}/api/v1/record/{token}"
@@ -443,48 +443,41 @@ def inline(s):
     return s
 
 
-OFFICIAL_HOSTS = {"nodequality.com", "www.nodequality.com", "api.nodequality.com"}
-OSM_URL_RE = re.compile(
-    r'https://www\.openstreetmap\.org/\?mlat=([0-9.-]+)&mlon=([0-9.-]+)#map=[0-9]+/[0-9./-]+'
-)
-
-
 def parse_source(text):
-    """识别输入来源，返回 (kind, token, api_base, report_url)。
-    kind:
-      - "local_zip": 本地 .zip 文件路径
-      - "api":       官方或同协议自建 NodeQuality /r/{token} 链接，或纯 token
-      - "zip_url":   http(s) .zip 直链
+    """解析输入来源，返回 (kind, token, api_base, report_url)。
+    支持：
+    - 任意兼容自建后端链接（形如 https://example.com/r/xxxxx）
+    - https://nodequality.com/r/xxxxx 官方链接
+    - 直链 .zip URL
+    - 本地 .zip 文件路径
+    - 纯 token（默认走官方接口）
     """
     s = str(text).strip().strip('"').strip("'").strip()
-    if not s:
-        raise ValueError("请输入报告链接、Token 或本地 .zip 文件路径。")
-    # 1. 本地 .zip 文件路径
-    if s.lower().endswith(".zip") and os.path.isfile(s):
-        stem = os.path.splitext(os.path.basename(s))[0]
+    if os.path.isfile(s) and s.lower().endswith(".zip"):
+        stem = re.sub(r'[^A-Za-z0-9]', '', os.path.splitext(os.path.basename(s))[0]) or "localzip"
         return ("local_zip", stem[:16], None, s)
-    # 2. http(s) 链接
-    parsed = urllib.parse.urlparse(s)
-    if parsed.scheme in ("http", "https") and parsed.netloc:
-        m = re.search(r'/r/([A-Za-z0-9]+)', parsed.path)
+
+    if re.match(r'^https?://', s, re.I):
+        u = urllib.parse.urlparse(s)
+        origin = f"{u.scheme}://{u.netloc}"
+        m = re.search(r'/r/([A-Za-z0-9]+)', u.path)
         if m:
-            token = m.group(1)
-            host = (parsed.hostname or "").lower()
-            origin = f"{parsed.scheme}://{parsed.netloc}"
-            if host in OFFICIAL_HOSTS:
-                return ("api", token, BASE, f"https://nodequality.com/r/{token}")
-            return ("api", token, origin, f"{origin}/r/{token}")
-        # 3. http(s) .zip 直链
-        if parsed.path.lower().endswith(".zip"):
-            stem = os.path.splitext(os.path.basename(urllib.parse.unquote(parsed.path)))[0]
+            tok = m.group(1)
+            host = (u.hostname or "").lower()
+            if host in ("nodequality.com", "www.nodequality.com", "api.nodequality.com"):
+                return ("api", tok, BASE, f"https://nodequality.com/r/{tok}")
+            return ("api", tok, origin, f"{origin}/r/{tok}")
+        if u.path.lower().endswith(".zip"):
+            stem = re.sub(r'[^A-Za-z0-9]', '', os.path.splitext(os.path.basename(u.path))[0]) or "remotezip"
             return ("zip_url", stem[:16], None, s)
-    # 4. 纯 token（至少 6 位字母数字），默认走官方 BASE
+
+    m = re.search(r'/r/([A-Za-z0-9]+)', s)
+    if m:
+        tok = m.group(1)
+        return ("api", tok, BASE, f"https://nodequality.com/r/{tok}")
     if re.fullmatch(r'[A-Za-z0-9]{6,}', s):
         return ("api", s, BASE, f"https://nodequality.com/r/{s}")
-    raise ValueError(
-        "输入格式不支持～需要形如 https://nq.wunian.de/r/xxxxx、"
-        "https://nodequality.com/r/xxxxx 的链接，.zip 直链/本地 .zip 路径，或直接粘贴报告代号。"
-    )
+    raise ValueError("链接好像不对哦～支持 https://nodequality.com/r/xxxxx、自建兼容链接、.zip 直链或本地 .zip 路径。")
 
 
 def parse_token(text):
@@ -1180,7 +1173,7 @@ def serve_and_open(html_path=None, log_cb=None, html_content=None):
 
 
 def run_one(link, want_html=True, open_result=False, log_cb=None):
-    """处理一条链接：纯内存拉取 -> 解包 -> 渲染。
+    """处理一条链接或本地 ZIP：纯内存拉取 -> 解包 -> 渲染。
     - open_result=True（GUI/浏览器预览）：全程纯内存服务，硬盘零临时文件；
     - open_result=False 且 want_html=True（CLI 显式导出 --html）：将 HTML 写入磁盘。
     """
@@ -1188,33 +1181,28 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
     kind, token, api_base, report_url = parse_source(link)
     out_dir = _app_dir()
     if kind == "local_zip":
-        _emit(f"[1/4] 正在读取本地 ZIP（{report_url}）...")
-        try:
-            with open(report_url, "rb") as f:
-                raw_zip = f.read()
-        except Exception as e:
-            raise RuntimeError(f"读取本地 ZIP 失败：{e}")
-        page_report_url = ""
+        _emit(f"[1/4] 正在读取本地压缩包（{os.path.basename(report_url)}）...")
+        raw_zip = open(report_url, "rb").read()
+        display_link = ""
     elif kind == "zip_url":
-        _emit(f"[1/4] 正在下载 ZIP 报告（{report_url}）...")
+        _emit(f"[1/4] 正在下载压缩包（{report_url}）...")
         try:
             raw_zip = _curl(report_url)
         except Exception as e:
-            raise RuntimeError(f"下载失败：{e}\n请检查链接是否可访问或网络连接。")
-        page_report_url = report_url
+            raise RuntimeError(f"下载失败：{e}")
+        display_link = report_url
     else:
-        _emit(f"[1/4] 正在拉取测试记录（{token}）...")
+        _emit(f"[1/4] 正在拉取测试记录（{token} @ {api_base}）...")
         try:
             data = fetch_record(token, api_base=api_base)
         except Exception as e:
             raise RuntimeError(f"拉取失败：{e}\n请检查网络；如果测试是很久以前做的，记录可能已被服务器清理。")
-        loc = data.get("location") or {}
-        city = loc.get("city", "") if isinstance(loc, dict) else ""
+        city = (data.get("location") or {}).get("city", "")
         asn = data.get("asn")
         if city or asn:
             _emit(f"节点: {city} | ASN {asn}")
         raw_zip = base64.b64decode(data["result"])
-        page_report_url = report_url
+        display_link = report_url
     _emit("[2/4] 内存解包原始数据 ...")
     zf = zipfile.ZipFile(io.BytesIO(raw_zip))
     files_map = {n: zf.read(n).decode("utf-8", errors="replace") for n in zf.namelist()}
@@ -1222,6 +1210,30 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
     _emit("数据段: " + ", ".join(names))
     _emit("[3/4] 渲染报告 ...")
     from nq_page import build_component, build_page, component_css
+    def split_log_by_stack(raw):
+        """若日志含双栈（多个「体检报告：<IP>」头），拆分为独立 [(suffix, tag, text)]；单栈原样返回。"""
+        lines = str(raw or "").replace("\r\n", "\n").split("\n")
+        banners = []
+        for i, ln in enumerate(lines):
+            plain = strip_ansi(ln).strip()
+            m = re.search(r"体检报告[：:]\s*(\S+)", plain)
+            if m:
+                start = i
+                for j in range(i - 1, max(-1, i - 4), -1):
+                    pj = strip_ansi(lines[j]).strip()
+                    if re.fullmatch(r"[#*+=-]{20,}", pj):
+                        start = j
+                        break
+                ip_val = m.group(1)
+                banners.append((start, "v6" if ":" in ip_val else "v4"))
+        if len(banners) <= 1:
+            return [("", "", raw)]
+        out = []
+        for k, (s, st) in enumerate(banners):
+            e = banners[k + 1][0] if k + 1 < len(banners) else len(lines)
+            out.append((f"_{st}", st.upper(), "\n".join(lines[s:e])))
+        return out
+
     logs = []
     basic = "hardware_quality.log" if "hardware_quality.log" in files_map else "basic_info.log"
     for fid, label, fname in [("basic_info", "💻 基本信息", basic),
@@ -1230,12 +1242,20 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
                               ("backroute_trace", "📍 回程路由", "backroute_trace.log")]:
         if fname in files_map:
             content = files_map[fname]
-            if fname == "ip_quality.log":
-                content = OSM_URL_RE.sub(r'https://osm.org/?mlat=\1&mlon=\2', content)
-            logs.append((fid, label, content))
+            if fid == "ip_quality":
+                content = re.sub(
+                    r"https://www\.openstreetmap\.org/\?mlat=([0-9.-]+)&mlon=([0-9.-]+)#map=[0-9]+/[0-9./-]+",
+                    r"https://osm.org/?mlat=\1&mlon=\2",
+                    content,
+                )
+            for suf, tag, chunk in split_log_by_stack(content):
+                if tag:
+                    logs.append((fid + suf, f"{label} ({tag})", chunk))
+                else:
+                    logs.append((fid, label, chunk))
     if not logs:
         raise RuntimeError("报告数据为空（服务器返回的记录里没有任何检测段）")
-    comp, warns, maxw = build_component(logs, token, report_url=page_report_url)
+    comp, warns, maxw = build_component(logs, token, report_url=display_link)
     if warns:
         _emit("未识别的转义序列(已按规格警告): " + str(warns))
     header_log = strip_ansi(files_map.get("header_info.log", ""))
@@ -1248,12 +1268,12 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
             if m:
                 ip_masked = m.group(1)
                 break
-    if page_report_url:
-        src_html = f'<a href="{page_report_url}" target="_blank" rel="noreferrer">NodeQuality</a>'
-    else:
-        src_html = 'NodeQuality'
+    source_html = (
+        f'由 <a href="{display_link}" target="_blank" rel="noreferrer">NodeQuality</a> 原始数据逐字符还原'
+        if display_link else "由本地 NodeQuality 原始数据包逐字符还原"
+    )
     meta = (f'<p class="nq-meta" id="nq-meta">节点 IP：{ip_masked or "—"}　·　测试时间：{report_time or "—"}　·　'
-            f'由 {src_html} 原始数据逐字符还原</p>')
+            f'{source_html}</p>')
     css = component_css()
     page = build_page(meta, comp, css, f"NodeQuality 测试报告 {token[:8]}")
     html_path = None
