@@ -156,6 +156,12 @@
     stage.style.cssText = "position:fixed;left:-30000px;top:0;width:1200px";
     document.body.appendChild(stage);
     var clone = document.querySelector(".nodequality").cloneNode(true);
+    // Isolate cloned radio group from the visible page so captureOne() doesn't uncheck the active tab
+    var clonedRadios = clone.querySelectorAll(".nq-radio");
+    for (var i = 0; i < clonedRadios.length; i++) {
+      clonedRadios[i].name = (clonedRadios[i].name || "nq") + "-stage";
+      clonedRadios[i].removeAttribute("id");
+    }
     stage.appendChild(clone);
     return { stage: stage, clone: clone, panels: clone.querySelectorAll(".nq-panel") };
   }
