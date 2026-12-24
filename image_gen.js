@@ -159,6 +159,34 @@
     stage.appendChild(clone);
     return { stage: stage, clone: clone, panels: clone.querySelectorAll(".nq-panel") };
   }
+  function currentTabIndex() {
+    var radios = document.querySelectorAll(".nodequality .nq-radio");
+    for (var i = 0; i < radios.length; i++) {
+      if (radios[i].checked) return i;
+    }
+    return 0;
+  }
+  function downloadCurrent(btn) {
+    btn.disabled = true;
+    var orig = btn.getAttribute("data-label") || btn.textContent;
+    var idx = currentTabIndex();
+    var st = makeStage();
+    var panels = st.panels;
+    var labels = labelList();
+    var t8 = token8();
+    try {
+      if (idx < 0 || idx >= panels.length) idx = 0;
+      var lbl = labels[idx] || ("page" + (idx + 1));
+      btn.textContent = "正在生成 " + lbl + " …";
+      var canvas = captureOne(st.clone, panels, idx);
+      downloadCanvas(canvas, "NodeQuality_" + t8 + "_" + safeName(lbl) + ".png");
+      btn.textContent = "✓ 已下载：" + lbl;
+      try { fetch(location.origin + "/ping", { cache: "no-store" }).catch(function () {}); } catch (e) {}
+    } finally {
+      if (st.stage && st.stage.parentNode) document.body.removeChild(st.stage);
+      setTimeout(function () { btn.disabled = false; btn.textContent = orig; }, 2000);
+    }
+  }
   function downloadAll(btn) {
     btn.disabled = true;
     var orig = btn.textContent;
@@ -369,6 +397,7 @@
       if (!b.disabled) fn(b);
     });
   }
+  bind("nq-download-current", downloadCurrent);
   bind("nq-download-images", downloadAll);
   bind("nq-upload-imgbed", uploadAllToImgBed);
   var fmtBtns = document.querySelectorAll(".nq-fmt-btn");
