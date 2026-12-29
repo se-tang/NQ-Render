@@ -1216,7 +1216,7 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
         banners = []
         for i, ln in enumerate(lines):
             plain = strip_ansi(ln).strip()
-            m = re.search(r"体检报告[：:]\s*(\S+)", plain)
+            m = re.search(r"体检报告(?:[（(][^）)\n]{1,16}[）)])?[：:]\s*(\S+)", plain)
             if m:
                 start = i
                 for j in range(i - 1, max(-1, i - 4), -1):
@@ -1264,7 +1264,7 @@ def run_one(link, want_html=True, open_result=False, log_cb=None):
     for fname in ("hardware_quality.log", "ip_quality.log", "net_quality.log", "basic_info.log"):
         if fname in files_map:
             content = strip_ansi(files_map[fname])
-            m = re.search(r"体检报告[：:]\s*([\d.]+\*[\d.*]*)", content)
+            m = re.search(r"体检报告(?:[（(][^）)\n]{1,16}[）)])?[：:]\s*([\d.]+\*[\d.*]*)", content)
             if m:
                 ip_masked = m.group(1)
                 break

@@ -7,7 +7,7 @@
 import os, re, sys
 from nq_ansi import parse_ansi, lines_to_html, lines_to_text, lines_width, _attr_classes
 
-BANNER_RE = re.compile(r"体检报告：")
+BANNER_RE = re.compile(r"体检报告(?:[（(][^）)\n]{1,16}[）)])?[：:]")
 FONT_STACK = ('Noto Sans Mono CJK SC,Sarasa Mono SC,Source Han Mono SC,'
               'Consolas,SF Mono,Menlo,ui-monospace,NSimSun,MS Gothic,monospace')
 
